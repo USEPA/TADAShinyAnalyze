@@ -295,7 +295,7 @@ mod_criteria_table_server <- function(id, tadat) {
 
       # Define required columns for criteria template
       selected_cols <- c(
-        names(suppressMessages(EPATADA::TADA_DefineCriteriaMethodology())),
+        names(suppressMessages(EPATADA::TADA_DefineCriteriaMethodology()[[1]])),
         "EquationType",
         # Equation coefficient columns
         "EquationFormula",
@@ -392,8 +392,8 @@ mod_criteria_table_server <- function(id, tadat) {
                   auto_assign = FALSE,
                   criteriaMethods = temp_table,
                   displayUniqueId = input$criteria_displayUniqueId,
-                  AUMLRef = tadat$df_mltoau_input,
-                  AU_UsesRef = tadat$df_autouse_input,
+                  #AUMLRef = tadat$df_mltoau_input,
+                  #AU_UsesRef = tadat$df_autouse_input,
                   excel = TRUE,
                   overwrite = FALSE
                 )[[1]]
@@ -407,8 +407,8 @@ mod_criteria_table_server <- function(id, tadat) {
                   auto_assign = TRUE,
                   criteriaMethods = NULL,
                   displayUniqueId = input$criteria_displayUniqueId,
-                  AUMLRef = tadat$df_mltoau_input,
-                  AU_UsesRef = tadat$df_autouse_input,
+                  #AUMLRef = tadat$df_mltoau_input,
+                  #AU_UsesRef = tadat$df_autouse_input,
                   excel = TRUE,
                   overwrite = FALSE
                 )[[1]]
@@ -421,8 +421,8 @@ mod_criteria_table_server <- function(id, tadat) {
                   auto_assign = TRUE,
                   criteriaMethods = NULL,
                   displayUniqueId = input$criteria_displayUniqueId,
-                  AUMLRef = tadat$df_mltoau_input,
-                  AU_UsesRef = tadat$df_autouse_input,
+                  #AUMLRef = tadat$df_mltoau_input,
+                  #AU_UsesRef = tadat$df_autouse_input,
                   excel = TRUE,
                   overwrite = FALSE
                 )[[1]]
@@ -444,8 +444,8 @@ mod_criteria_table_server <- function(id, tadat) {
                   auto_assign = FALSE,
                   criteriaMethods = temp_table,
                   displayUniqueId = input$criteria_displayUniqueId,
-                  AUMLRef = tadat$df_mltoau_input,
-                  AU_UsesRef = tadat$df_autouse_input,
+                  #AUMLRef = tadat$df_mltoau_input,
+                  #AU_UsesRef = tadat$df_autouse_input,
                   excel = TRUE,
                   overwrite = FALSE
                 )[[1]]
@@ -778,50 +778,61 @@ mod_criteria_table_server <- function(id, tadat) {
         )
       }
 
-      # Mismatch summaries
-      nm <- nrow(non_matches) > 0
-      nu <- nrow(non_matches_uses) > 0
-
-      # Optional concise overall mismatch line
-      msg <- c(
-        msg,
-        if (nm && nu) {
-          "Mismatches found: TADA.ComparableDataIdentifier(s) and ATTAINS.UseName(s)."
-        } else if (nm) {
-          "Mismatches found: TADA.ComparableDataIdentifier(s)."
-        } else if (nu) {
-          "Mismatches found: ATTAINS.UseName(s)."
-        } else {
-          "No mismatches found."
-        }
+      msg2 <- paste(
+        capture.output({
+          EPATADA::TADA_DefineCriteriaMethodology(
+            tadat$df_mlid_input,
+            criteria = df_template2,
+            displayUniqueId = input$criteria_displayUniqueId
+          )[[1]]
+        }, type = "message"),
+        collapse = "\n"
       )
+      
+      # # Mismatch summaries
+      # nm <- !is.null(non_matches) && is.data.frame(non_matches) && nrow(non_matches) > 0
+      # nu <- !is.null(non_matches_uses) && is.data.frame(non_matches_uses) && nrow(non_matches_uses) > 0
+      # 
+      # # Optional concise overall mismatch line
+      # msg <- c(
+      #   msg,
+      #   if (nm && nu) {
+      #     "Mismatches found: TADA.ComparableDataIdentifier(s) and ATTAINS.UseName(s)."
+      #   } else if (nm) {
+      #     "Mismatches found: TADA.ComparableDataIdentifier(s)."
+      #   } else if (nu) {
+      #     "Mismatches found: ATTAINS.UseName(s)."
+      #   } else {
+      #     "No mismatches found."
+      #   }
+      # )
+      # 
+      # # Detailed identifier mismatches
+      # if (nm) {
+      #   ids <- unique(stats::na.omit(non_matches$TADA.ComparableDataIdentifier))
+      #   if (length(ids) > 0) {
+      #     msg <- c(
+      #       msg,
+      #       "Warning: Mismatching fraction, speciation, and/or units were found for these TADA.ComparableDataIdentifier(s) compared to your criteria table:",
+      #       paste0(" - ", ids)
+      #     )
+      #   }
+      # }
 
-      # Detailed identifier mismatches
-      if (nm) {
-        ids <- unique(stats::na.omit(non_matches$TADA.ComparableDataIdentifier))
-        if (length(ids) > 0) {
-          msg <- c(
-            msg,
-            "Warning: Mismatching fraction, speciation, and/or units were found for these TADA.ComparableDataIdentifier(s) compared to your criteria table:",
-            paste0(" - ", ids)
-          )
-        }
-      }
-
-      # Detailed use mismatches
-      if (nu) {
-        ids2 <- unique(stats::na.omit(non_matches_uses$ATTAINS.UseName))
-        if (length(ids2) > 0) {
-          msg <- c(
-            msg,
-            "Warning: Mismatching uses in your loaded AU to Uses file (1c) were found for these ATTAINS.UseName(s) compared to your criteria table:",
-            paste0(" - ", ids2)
-          )
-        }
-      }
+      # # Detailed use mismatches
+      # if (nu) {
+      #   ids2 <- unique(stats::na.omit(non_matches_uses$ATTAINS.UseName))
+      #   if (length(ids2) > 0) {
+      #     msg <- c(
+      #       msg,
+      #       "Warning: Mismatching uses in your loaded AU to Uses file (1c) were found for these ATTAINS.UseName(s) compared to your criteria table:",
+      #       paste0(" - ", ids2)
+      #     )
+      #   }
+      # }
 
       # Final message
-      msg <- c(msg, status$overall_status)
+      msg <- c(msg, msg2, status$overall_status)
       paste(msg, collapse = "\n")
     })
 
