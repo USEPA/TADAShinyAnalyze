@@ -57,7 +57,7 @@ Suggests:
     writexl,
     mockery
 Remotes:
-    USEPA/EPATADA,
+    USEPA/EPATADA@1056-incorporate-cst-pollutant-and-uses-crosswalk-functions,
     USEPA/rExpertQuery,
     USEPA/TADACommunityHub
 Config/roxygen2/version: 8.1.0
