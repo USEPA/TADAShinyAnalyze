@@ -607,7 +607,7 @@ mod_criteria_table_server <- function(id, tadat) {
 
       # Check for missing rows
       df_template2 <- df_template |>
-        dplyr::filter(dplyr::if_any(6:dplyr::last_col(), ~ !is.na(.)))
+        dplyr::filter(dplyr::if_any(c(MagnitudeValueLower,MagnitudeValueUpper, EquationBased), ~ !is.na(.)))
 
       # Adds missing cols
       df_template2[missing_cols] <- NA
@@ -688,68 +688,48 @@ mod_criteria_table_server <- function(id, tadat) {
       if (is.null(input$review_template)) {
         return("No file selected.")
       }
-
+      
       # Call the reactive expression to get the data
       df_template <- review_template_input()
-
+      
       if (is.null(df_template)) {
         return("Error loading file. Please check the file format.")
       }
-
-      # Check for missing rows
+      
+      # Keep rows where:
+      # - either magnitude value is present, or
+      # - the row is an equation-based standard
       df_template2 <- df_template |>
-        dplyr::filter(is.na(MagnitudeValueLower) & is.na(MagnitudeValueUpper))
-
-      # Count how many rows contain missing criteria/methods values
+        dplyr::filter(
+          !is.na(MagnitudeValueLower) |
+            !is.na(MagnitudeValueUpper) |
+            dplyr::coalesce(EquationBased, "") == "Yes"
+        )
+      
+      # Count how many rows were removed
       row_NA <- nrow(df_template) - nrow(df_template2)
-      equationBased_NA <- sum(is.na(df_template2$EquationBased))
-      n_suspect <- sum(grepl("Suspect", df_template$Flag.UserSuppliedCriteriaMatch), na.rm = TRUE)
-
+      
+      # Count suspect rows
+      n_suspect <- sum(
+        grepl("Suspect", df_template$Flag.UserSuppliedCriteriaMatch),
+        na.rm = TRUE
+      )
+      
       # convert criteria table col types to match
       df_template2 <- EPATADA::TADA_CorrectColType(df_template2)
-
-      # after checking missing rows, assume remaining rows are EquationBased = No if left blank (common occurrence from beta testing.)
-      df_template2 <- df_template2 |>
-        dplyr::mutate(
-          EquationBased = dplyr::if_else(
-            is.na(EquationBased),
-            "No",
-            EquationBased
+      
+      # after checking missing rows, assume remaining rows are EquationBased = No if left blank
+      if ("EquationBased" %in% names(df_template2)) {
+        df_template2 <- df_template2 |>
+          dplyr::mutate(
+            EquationBased = dplyr::if_else(
+              is.na(EquationBased),
+              "No",
+              EquationBased
+            )
           )
-        )
-
-      # # check for mismatching WQP Char, Fraction, Speciation and Units with the Criteria table
-      # df_template2_ID <- EPATADA::TADA_CreateComparableID(dplyr::rename(
-      #   df_template2,
-      #   TADA.ResultMeasure.MeasureUnitCode = MagnitudeUnit
-      # ))
-      # non_matches <- dplyr::anti_join(
-      #   df_template2_ID,
-      #   tadat$df_mlid_input,
-      #   "TADA.ComparableDataIdentifier"
-      # ) |>
-      #   dplyr::select(
-      #     TADA.ComparableDataIdentifier,
-      #     TADA.ResultSampleFractionText,
-      #     TADA.MethodSpeciationName,
-      #     TADA.ResultMeasure.MeasureUnitCode
-      #   ) |>
-      #   dplyr::distinct()
-      # 
-      # # check for mismatching uses (if AU_Uses is uploaded)
-      # if (!is.null(tadat$df_autouse_input)) {
-      #   non_matches_uses <- dplyr::anti_join(
-      #     df_template2_ID,
-      #     tadat$df_autouse_input,
-      #     "ATTAINS.UseName"
-      #   ) |>
-      #     dplyr::select(ATTAINS.UseName) |>
-      #     dplyr::distinct()
-      # } else {
-      #   non_matches_uses <- NULL
-      # }
-
-      # check for accepted/rejected values in columns using TADACommunityHub functions
+      }
+      
       # Run validations safely
       status <- tryCatch(
         TADACommunityHub::runAllValidations(df_template2),
@@ -757,7 +737,7 @@ mod_criteria_table_server <- function(id, tadat) {
           list(overall_status = paste("Validation error:", conditionMessage(e)))
         }
       )
-
+      
       # Base summary
       msg <- c(
         sprintf(
@@ -770,8 +750,14 @@ mod_criteria_table_server <- function(id, tadat) {
           n_suspect
         )
       )
-
+      
       # EquationBased NA warning
+      equationBased_NA <- if ("EquationBased" %in% names(df_template2)) {
+        sum(is.na(df_template2$EquationBased))
+      } else {
+        0
+      }
+      
       if (equationBased_NA > 0) {
         msg <- c(
           msg,
@@ -779,89 +765,42 @@ mod_criteria_table_server <- function(id, tadat) {
             "Warning: EquationBased must be populated - Your uploaded criteria table contains %d row(s) with EquationBased = 'NA'.",
             equationBased_NA
           ),
-          "   These NAs will be filled in as 'No'."
+          "These NAs will be filled in as 'No'."
         )
       }
-
-      warn2 <- character(0)
       
-      res <- withCallingHandlers(
-        {
-          EPATADA::TADA_DefineCriteriaMethodology(
-            tadat$df_mlid_input,
-            criteria = df_template2,
-            displayUniqueId = input$criteria_displayUniqueId
-          )
-        },
-        warning = function(w) {
-          warn2 <<- c(warn2, conditionMessage(w))
-          invokeRestart("muffleWarning")
-        }
+      # Capture EPATADA output
+      txt <- capture.output(
+        EPATADA::TADA_Analysis_Join_WQP_Criteria(
+          .data = tadat$df_mlid_input,
+          criteria = df_template2
+        ),
+        type = "message"
       )
       
-      msg2 <- paste(warn2, collapse = "\n")
+      # remove escape/control characters
+      txt <- gsub("\\b[GHgh][0-9]*;?", "", txt)
+      txt <- gsub("\033\\[[0-9;]*[[:alpha:]]", "", txt)
+      txt <- gsub("[[:cntrl:]]", "", txt)
+      txt <- txt[nzchar(txt)]
+      txt <- paste(strwrap(paste(txt, collapse = " "), width = 90), collapse = "\n")
       
-      # # Mismatch summaries
-      # nm <- !is.null(non_matches) && is.data.frame(non_matches) && nrow(non_matches) > 0
-      # nu <- !is.null(non_matches_uses) && is.data.frame(non_matches_uses) && nrow(non_matches_uses) > 0
-      # 
-      # # Optional concise overall mismatch line
-      # msg <- c(
-      #   msg,
-      #   if (nm && nu) {
-      #     "Mismatches found: TADA.ComparableDataIdentifier(s) and ATTAINS.UseName(s)."
-      #   } else if (nm) {
-      #     "Mismatches found: TADA.ComparableDataIdentifier(s)."
-      #   } else if (nu) {
-      #     "Mismatches found: ATTAINS.UseName(s)."
-      #   } else {
-      #     "No mismatches found."
-      #   }
-      # )
-      # 
-      # # Detailed identifier mismatches
-      # if (nm) {
-      #   ids <- unique(stats::na.omit(non_matches$TADA.ComparableDataIdentifier))
-      #   if (length(ids) > 0) {
-      #     msg <- c(
-      #       msg,
-      #       "Warning: Mismatching fraction, speciation, and/or units were found for these TADA.ComparableDataIdentifier(s) compared to your criteria table:",
-      #       paste0(" - ", ids)
-      #     )
-      #   }
-      # }
-
-      # # Detailed use mismatches
-      # if (nu) {
-      #   ids2 <- unique(stats::na.omit(non_matches_uses$ATTAINS.UseName))
-      #   if (length(ids2) > 0) {
-      #     msg <- c(
-      #       msg,
-      #       "Warning: Mismatching uses in your loaded AU to Uses file (1c) were found for these ATTAINS.UseName(s) compared to your criteria table:",
-      #       paste0(" - ", ids2)
-      #     )
-      #   }
-      # }
-
       # Final message
-      msg <- c(msg, msg2, status$overall_status)
-      paste(msg, collapse = "\n")
+      msg <- c(msg, txt, status$overall_status)
+      paste(msg, collapse = "\n\n")
     })
-
+    
     ### Generate the template summary table (adds missing required columns to the output)
     output$final_template <- DT::renderDT({
-      # Validate file is uploaded
       shiny::validate(need(
         !is.null(input$review_template),
         "No file selected."
       ))
-
-      # Get the data from the reactive
+      
       df_template <- review_template_input()
-
+      
       shiny::validate(need(!is.null(df_template), "Error loading file."))
-
-      # Render table
+      
       DT::datatable(
         df_template,
         filter = "top",
