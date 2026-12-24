@@ -698,11 +698,12 @@ mod_criteria_table_server <- function(id, tadat) {
 
       # Check for missing rows
       df_template2 <- df_template |>
-        dplyr::filter(dplyr::if_any(6:dplyr::last_col(), ~ !is.na(.)))
+        dplyr::filter(is.na(MagnitudeValueLower) & is.na(MagnitudeValueUpper))
 
       # Count how many rows contain missing criteria/methods values
       row_NA <- nrow(df_template) - nrow(df_template2)
       equationBased_NA <- sum(is.na(df_template2$EquationBased))
+      n_suspect <- sum(grepl("Suspect", df_template$Flag.UserSuppliedCriteriaMatch), na.rm = TRUE)
 
       # convert criteria table col types to match
       df_template2 <- EPATADA::TADA_CorrectColType(df_template2)
@@ -717,36 +718,36 @@ mod_criteria_table_server <- function(id, tadat) {
           )
         )
 
-      # check for mismatching WQP Char, Fraction, Speciation and Units with the Criteria table
-      df_template2_ID <- EPATADA::TADA_CreateComparableID(dplyr::rename(
-        df_template2,
-        TADA.ResultMeasure.MeasureUnitCode = MagnitudeUnit
-      ))
-      non_matches <- dplyr::anti_join(
-        df_template2_ID,
-        tadat$df_mlid_input,
-        "TADA.ComparableDataIdentifier"
-      ) |>
-        dplyr::select(
-          TADA.ComparableDataIdentifier,
-          TADA.ResultSampleFractionText,
-          TADA.MethodSpeciationName,
-          TADA.ResultMeasure.MeasureUnitCode
-        ) |>
-        dplyr::distinct()
-
-      # check for mismatching uses (if AU_Uses is uploaded)
-      if (!is.null(tadat$df_autouse_input)) {
-        non_matches_uses <- dplyr::anti_join(
-          df_template2_ID,
-          tadat$df_autouse_input,
-          "ATTAINS.UseName"
-        ) |>
-          dplyr::select(ATTAINS.UseName) |>
-          dplyr::distinct()
-      } else {
-        non_matches_uses <- NULL
-      }
+      # # check for mismatching WQP Char, Fraction, Speciation and Units with the Criteria table
+      # df_template2_ID <- EPATADA::TADA_CreateComparableID(dplyr::rename(
+      #   df_template2,
+      #   TADA.ResultMeasure.MeasureUnitCode = MagnitudeUnit
+      # ))
+      # non_matches <- dplyr::anti_join(
+      #   df_template2_ID,
+      #   tadat$df_mlid_input,
+      #   "TADA.ComparableDataIdentifier"
+      # ) |>
+      #   dplyr::select(
+      #     TADA.ComparableDataIdentifier,
+      #     TADA.ResultSampleFractionText,
+      #     TADA.MethodSpeciationName,
+      #     TADA.ResultMeasure.MeasureUnitCode
+      #   ) |>
+      #   dplyr::distinct()
+      # 
+      # # check for mismatching uses (if AU_Uses is uploaded)
+      # if (!is.null(tadat$df_autouse_input)) {
+      #   non_matches_uses <- dplyr::anti_join(
+      #     df_template2_ID,
+      #     tadat$df_autouse_input,
+      #     "ATTAINS.UseName"
+      #   ) |>
+      #     dplyr::select(ATTAINS.UseName) |>
+      #     dplyr::distinct()
+      # } else {
+      #   non_matches_uses <- NULL
+      # }
 
       # check for accepted/rejected values in columns using TADACommunityHub functions
       # Run validations safely
@@ -760,10 +761,14 @@ mod_criteria_table_server <- function(id, tadat) {
       # Base summary
       msg <- c(
         sprintf(
-          "Your template contains %d row(s) of criteria information for analysis.",
-          nrow(df_template2)
+          "Your template contains %d row(s) of criteria information for analysis,",
+          nrow(df_template)
         ),
-        sprintf("and is missing criteria information for: %d row(s).", row_NA)
+        sprintf("is missing criteria and methodology information for: %d row(s).", row_NA),
+        sprintf(
+          "and contains %d row(s) with suspect information. See column 'Flag.UserSuppliedCriteriaMatch'.",
+          n_suspect
+        )
       )
 
       # EquationBased NA warning
@@ -778,16 +783,23 @@ mod_criteria_table_server <- function(id, tadat) {
         )
       }
 
-      msg2 <- paste(
-        capture.output({
+      warn2 <- character(0)
+      
+      res <- withCallingHandlers(
+        {
           EPATADA::TADA_DefineCriteriaMethodology(
             tadat$df_mlid_input,
             criteria = df_template2,
             displayUniqueId = input$criteria_displayUniqueId
-          )[[1]]
-        }, type = "message"),
-        collapse = "\n"
+          )
+        },
+        warning = function(w) {
+          warn2 <<- c(warn2, conditionMessage(w))
+          invokeRestart("muffleWarning")
+        }
       )
+      
+      msg2 <- paste(warn2, collapse = "\n")
       
       # # Mismatch summaries
       # nm <- !is.null(non_matches) && is.data.frame(non_matches) && nrow(non_matches) > 0
