@@ -141,7 +141,16 @@ mod_criteria_table_ui <- function(id) {
       shiny::verbatimTextOutput(outputId = ns("template_summary")),
 
       htmltools::p("Review the template."),
-
+      
+      shiny::actionButton(
+        inputId = ns("show_suspect_only"),
+        label = "Show Only Suspect Rows",
+        icon = shiny::icon("filter"),
+        style = "color: #fff; background-color: #d9534f; border-color: #d43f3a"
+      ),
+      
+      htmltools::br(), htmltools::br(),
+      
       DT::DTOutput(outputId = ns("final_template"))
     ))
   )
@@ -711,7 +720,7 @@ mod_criteria_table_server <- function(id, tadat) {
       
       # Count suspect rows
       n_suspect <- sum(
-        grepl("Suspect", df_template$Flag.UserSuppliedCriteriaMatch),
+        grepl("Suspect: Your", df_template$Flag.UserSuppliedCriteriaMatch),
         na.rm = TRUE
       )
       
@@ -730,13 +739,13 @@ mod_criteria_table_server <- function(id, tadat) {
           )
       }
       
-      # Run validations safely
-      status <- tryCatch(
-        TADACommunityHub::runAllValidations(df_template2),
-        error = function(e) {
-          list(overall_status = paste("Validation error:", conditionMessage(e)))
-        }
-      )
+      # # Run validations safely
+      # status <- tryCatch(
+      #   TADACommunityHub::runAllValidations(df_template2),
+      #   error = function(e) {
+      #     list(overall_status = paste("Validation error:", conditionMessage(e)))
+      #   }
+      # )
       
       # Base summary
       msg <- c(
@@ -786,8 +795,31 @@ mod_criteria_table_server <- function(id, tadat) {
       txt <- paste(strwrap(paste(txt, collapse = " "), width = 90), collapse = "\n")
       
       # Final message
-      msg <- c(msg, txt, status$overall_status)
+      # remove the status message for now from TADACommunityHub (search for 'status' above for reference)
+      # msg <- c(msg, txt, status$overall_status
+      msg <- c(msg, txt)
       paste(msg, collapse = "\n\n")
+    })
+    
+    # show suspect vs all rows
+    suspect_only_rv <- shiny::reactiveVal(FALSE)
+    
+    shiny::observeEvent(input$show_suspect_only, {
+      suspect_only_rv(!suspect_only_rv())
+      
+      if (suspect_only_rv()) {
+        shiny::updateActionButton(
+          session,
+          "show_suspect_only",
+          label = "Show All Rows"
+        )
+      } else {
+        shiny::updateActionButton(
+          session,
+          "show_suspect_only",
+          label = "Show Only Suspect Rows"
+        )
+      }
     })
     
     ### Generate the template summary table (adds missing required columns to the output)
@@ -798,8 +830,12 @@ mod_criteria_table_server <- function(id, tadat) {
       ))
       
       df_template <- review_template_input()
-      
       shiny::validate(need(!is.null(df_template), "Error loading file."))
+      
+      if (suspect_only_rv()) {
+        df_template <- df_template |>
+          dplyr::filter(grepl("Suspect: Your", Flag.UserSuppliedCriteriaMatch))
+      }
       
       DT::datatable(
         df_template,
