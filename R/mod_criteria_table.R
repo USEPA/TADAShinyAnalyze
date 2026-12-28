@@ -141,16 +141,17 @@ mod_criteria_table_ui <- function(id) {
       shiny::verbatimTextOutput(outputId = ns("template_summary")),
 
       htmltools::p("Review the template."),
-      
+
       shiny::actionButton(
         inputId = ns("show_suspect_only"),
         label = "Show Only Suspect Rows",
         icon = shiny::icon("filter"),
         style = "color: #fff; background-color: #d9534f; border-color: #d43f3a"
       ),
-      
-      htmltools::br(), htmltools::br(),
-      
+
+      htmltools::br(),
+      htmltools::br(),
+
       DT::DTOutput(outputId = ns("final_template"))
     ))
   )
@@ -616,7 +617,10 @@ mod_criteria_table_server <- function(id, tadat) {
 
       # Check for missing rows
       df_template2 <- df_template |>
-        dplyr::filter(dplyr::if_any(c(MagnitudeValueLower,MagnitudeValueUpper, EquationBased), ~ !is.na(.)))
+        dplyr::filter(dplyr::if_any(
+          c(MagnitudeValueLower, MagnitudeValueUpper, EquationBased),
+          ~ !is.na(.)
+        ))
 
       # Adds missing cols
       df_template2[missing_cols] <- NA
@@ -697,14 +701,14 @@ mod_criteria_table_server <- function(id, tadat) {
       if (is.null(input$review_template)) {
         return("No file selected.")
       }
-      
+
       # Call the reactive expression to get the data
       df_template <- review_template_input()
-      
+
       if (is.null(df_template)) {
         return("Error loading file. Please check the file format.")
       }
-      
+
       # Keep rows where:
       # - either magnitude value is present, or
       # - the row is an equation-based standard
@@ -714,19 +718,19 @@ mod_criteria_table_server <- function(id, tadat) {
             !is.na(MagnitudeValueUpper) |
             dplyr::coalesce(EquationBased, "") == "Yes"
         )
-      
+
       # Count how many rows were removed
       row_NA <- nrow(df_template) - nrow(df_template2)
-      
+
       # Count suspect rows
       n_suspect <- sum(
         grepl("Suspect: Your", df_template$Flag.UserSuppliedCriteriaMatch),
         na.rm = TRUE
       )
-      
+
       # convert criteria table col types to match
       df_template2 <- EPATADA::TADA_CorrectColType(df_template2)
-      
+
       # after checking missing rows, assume remaining rows are EquationBased = No if left blank
       if ("EquationBased" %in% names(df_template2)) {
         df_template2 <- df_template2 |>
@@ -738,7 +742,7 @@ mod_criteria_table_server <- function(id, tadat) {
             )
           )
       }
-      
+
       # # Run validations safely
       # status <- tryCatch(
       #   TADACommunityHub::runAllValidations(df_template2),
@@ -746,27 +750,30 @@ mod_criteria_table_server <- function(id, tadat) {
       #     list(overall_status = paste("Validation error:", conditionMessage(e)))
       #   }
       # )
-      
+
       # Base summary
       msg <- c(
         sprintf(
           "Your template contains %d row(s) of criteria information for analysis,",
           nrow(df_template)
         ),
-        sprintf("is missing criteria and methodology information for: %d row(s).", row_NA),
+        sprintf(
+          "is missing criteria and methodology information for: %d row(s).",
+          row_NA
+        ),
         sprintf(
           "and contains %d row(s) with suspect information. See column 'Flag.UserSuppliedCriteriaMatch'.",
           n_suspect
         )
       )
-      
+
       # EquationBased NA warning
       equationBased_NA <- if ("EquationBased" %in% names(df_template2)) {
         sum(is.na(df_template2$EquationBased))
       } else {
         0
       }
-      
+
       if (equationBased_NA > 0) {
         msg <- c(
           msg,
@@ -777,7 +784,7 @@ mod_criteria_table_server <- function(id, tadat) {
           "These NAs will be filled in as 'No'."
         )
       }
-      
+
       # Capture EPATADA output
       txt <- capture.output(
         EPATADA::TADA_Analysis_Join_WQP_Criteria(
@@ -786,27 +793,30 @@ mod_criteria_table_server <- function(id, tadat) {
         ),
         type = "message"
       )
-      
+
       # remove escape/control characters
       txt <- gsub("\\b[GHgh][0-9]*;?", "", txt)
       txt <- gsub("\033\\[[0-9;]*[[:alpha:]]", "", txt)
       txt <- gsub("[[:cntrl:]]", "", txt)
       txt <- txt[nzchar(txt)]
-      txt <- paste(strwrap(paste(txt, collapse = " "), width = 90), collapse = "\n")
-      
+      txt <- paste(
+        strwrap(paste(txt, collapse = " "), width = 90),
+        collapse = "\n"
+      )
+
       # Final message
       # remove the status message for now from TADACommunityHub (search for 'status' above for reference)
       # msg <- c(msg, txt, status$overall_status
       msg <- c(msg, txt)
       paste(msg, collapse = "\n\n")
     })
-    
+
     # show suspect vs all rows
     suspect_only_rv <- shiny::reactiveVal(FALSE)
-    
+
     shiny::observeEvent(input$show_suspect_only, {
       suspect_only_rv(!suspect_only_rv())
-      
+
       if (suspect_only_rv()) {
         shiny::updateActionButton(
           session,
@@ -821,22 +831,22 @@ mod_criteria_table_server <- function(id, tadat) {
         )
       }
     })
-    
+
     ### Generate the template summary table (adds missing required columns to the output)
     output$final_template <- DT::renderDT({
       shiny::validate(need(
         !is.null(input$review_template),
         "No file selected."
       ))
-      
+
       df_template <- review_template_input()
       shiny::validate(need(!is.null(df_template), "Error loading file."))
-      
+
       if (suspect_only_rv()) {
         df_template <- df_template |>
           dplyr::filter(grepl("Suspect: Your", Flag.UserSuppliedCriteriaMatch))
       }
-      
+
       DT::datatable(
         df_template,
         filter = "top",
