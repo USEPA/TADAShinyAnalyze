@@ -723,10 +723,14 @@ mod_criteria_table_server <- function(id, tadat) {
       row_NA <- nrow(df_template) - nrow(df_template2)
 
       # Count suspect rows
-      n_suspect <- sum(
-        grepl("Suspect: Your", df_template$Flag.UserSuppliedCriteriaMatch),
-        na.rm = TRUE
-      )
+      n_suspect <- if ("Flag.UserSuppliedCriteriaMatch" %in% names(df_template)) {
+        sum(
+          grepl("Suspect: Your", df_template$Flag.UserSuppliedCriteriaMatch),
+          na.rm = TRUE
+        )
+      } else {
+        0
+      }
 
       # convert criteria table col types to match
       df_template2 <- EPATADA::TADA_CorrectColType(df_template2)
