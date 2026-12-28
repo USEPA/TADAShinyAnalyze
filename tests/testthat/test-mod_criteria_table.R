@@ -164,7 +164,7 @@ test_that("mod_criteria_table_server Option E upload and summary works", {
   testthat::skip_if_not_installed("EPATADA")
   testthat::skip_if_not_installed("DT")
   testthat::skip_if_not_installed("htmlwidgets")
-  
+
   # Build minimal Excel with required sheet and org id
   tmp_xlsx <- tempfile(fileext = ".xlsx")
   minimal_df <- data.frame(
@@ -182,12 +182,12 @@ test_that("mod_criteria_table_server Option E upload and summary works", {
     c9 = NA_character_,
     stringsAsFactors = FALSE
   )
-  
+
   writexl::write_xlsx(
     list(DefineCriteriaMethodology = minimal_df),
     path = tmp_xlsx
   )
-  
+
   # Minimal tadat stub
   fake_tadat <- list(
     criteria_file_list = data.frame(
@@ -197,7 +197,7 @@ test_that("mod_criteria_table_server Option E upload and summary works", {
     ATTAINS_orgs_vec = character(),
     df_mlid_input = minimal_df
   )
-  
+
   # Simulate Shiny fileInput value
   mk_file_input <- function(path) {
     sz <- suppressWarnings(as.numeric(file.info(path)$size))
@@ -212,7 +212,7 @@ test_that("mod_criteria_table_server Option E upload and summary works", {
       stringsAsFactors = FALSE
     )
   }
-  
+
   # Mock shinyjs only
   testthat::with_mocked_bindings(
     toggle = function(...) NULL,
@@ -227,19 +227,23 @@ test_that("mod_criteria_table_server Option E upload and summary works", {
         {
           session$setInputs(criteria_method = "E")
           session$flushReact()
-          
+
           session$setInputs(upload_template = mk_file_input(tmp_xlsx))
           session$flushReact()
-          
+
           session$setInputs(state_tribe_select_OP_E = "MTDEQ")
           session$flushReact()
-          
+
           session$setInputs(review_template = mk_file_input(tmp_xlsx))
           session$flushReact()
-          
+
           # Assertions
           expect_true(nzchar(output$template_summary))
-          expect_true(grepl("Your template contains", output$template_summary, fixed = TRUE))
+          expect_true(grepl(
+            "Your template contains",
+            output$template_summary,
+            fixed = TRUE
+          ))
           expect_false(is.null(output$final_template))
         }
       )

@@ -723,7 +723,9 @@ mod_criteria_table_server <- function(id, tadat) {
       row_NA <- nrow(df_template) - nrow(df_template2)
 
       # Count suspect rows
-      n_suspect <- if ("Flag.UserSuppliedCriteriaMatch" %in% names(df_template)) {
+      n_suspect <- if (
+        "Flag.UserSuppliedCriteriaMatch" %in% names(df_template)
+      ) {
         sum(
           grepl("Suspect: Your", df_template$Flag.UserSuppliedCriteriaMatch),
           na.rm = TRUE
