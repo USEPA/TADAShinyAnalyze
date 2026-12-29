@@ -393,7 +393,7 @@ mod_criteria_table_server <- function(id, tadat) {
               req(input$state_tribe_select)
               temp_table <- EPATADA::TADA_GetCriteriaFile(
                 display_name = input$state_tribe_select
-              )
+              ) |> EPATADA::TADA_CorrectColType()
               org_ID <- unique(temp_table$ATTAINS.OrganizationIdentifier)
               capture_all_output({
                 EPATADA::TADA_DefineCriteriaMethodology(
