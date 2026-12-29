@@ -157,7 +157,7 @@ test_that("mod_criteria_table_server Option E upload path runs without error", {
   )
 })
 
-test_that("mod_criteria_table_server Option E upload and summary works (mocked validators)", {
+test_that("mod_criteria_table_server Option E upload and summary works", {
   testthat::skip_if_not_installed("shiny")
   testthat::skip_if_not_installed("readxl")
   testthat::skip_if_not_installed("writexl")
@@ -169,13 +169,20 @@ test_that("mod_criteria_table_server Option E upload and summary works (mocked v
   tmp_xlsx <- tempfile(fileext = ".xlsx")
   minimal_df <- data.frame(
     ATTAINS.OrganizationIdentifier = "MTDEQ",
-    c2 = NA_character_,
-    c3 = NA_character_,
-    c4 = NA_character_,
-    c5 = NA_character_,
-    c6 = NA_character_,
+    TADA.ComparableDataIdentifier = NA_character_,
+    TADA.CharacteristicName = NA_character_,
+    TADA.ResultSampleFractionText = NA_character_,
+    TADA.MethodSpeciationName = NA_character_,
+    TADA.ResultMeasure.MeasureUnitCode = NA_character_,
+    MagnitudeValueLower = NA_character_,
+    MagnitudeValueUpper = NA_character_,
+    EquationBased = NA_character_,
+    Flag.UserSuppliedCriteriaMatch = "Suspect: Your test row",
+    c8 = NA_character_,
+    c9 = NA_character_,
     stringsAsFactors = FALSE
   )
+
   writexl::write_xlsx(
     list(DefineCriteriaMethodology = minimal_df),
     path = tmp_xlsx
@@ -188,9 +195,7 @@ test_that("mod_criteria_table_server Option E upload and summary works (mocked v
       stringsAsFactors = FALSE
     ),
     ATTAINS_orgs_vec = character(),
-    df_mlid_input = dplyr::tibble(TADA.ComparableDataIdentifier = character()),
-    df_mltoau_input = dplyr::tibble(),
-    df_autouse_input = dplyr::tibble(ATTAINS.UseName = character())
+    df_mlid_input = minimal_df
   )
 
   # Simulate Shiny fileInput value
@@ -208,51 +213,38 @@ test_that("mod_criteria_table_server Option E upload and summary works (mocked v
     )
   }
 
-  # Mock validators and shinyjs
+  # Mock shinyjs only
   testthat::with_mocked_bindings(
-    runAllValidations = function(data) {
-      list(overall_status = "Validation status: OK")
-    },
-    .package = "TADACommunityHub",
+    toggle = function(...) NULL,
+    toggleState = function(...) NULL,
+    enable = function(...) NULL,
+    disable = function(...) NULL,
+    .package = "shinyjs",
     {
-      testthat::with_mocked_bindings(
-        toggle = function(...) NULL,
-        toggleState = function(...) NULL,
-        enable = function(...) NULL,
-        disable = function(...) NULL,
-        .package = "shinyjs",
+      shiny::testServer(
+        app = mod_criteria_table_server,
+        args = list(id = "id", tadat = fake_tadat),
         {
-          expect_error(
-            shiny::testServer(
-              app = mod_criteria_table_server,
-              args = list(id = "id", tadat = fake_tadat),
-              {
-                session$setInputs(criteria_method = "E")
-                session$flushReact()
+          session$setInputs(criteria_method = "E")
+          session$flushReact()
 
-                session$setInputs(upload_template = mk_file_input(tmp_xlsx))
-                session$flushReact()
+          session$setInputs(upload_template = mk_file_input(tmp_xlsx))
+          session$flushReact()
 
-                session$setInputs(state_tribe_select_OP_E = "MTDEQ")
-                session$flushReact()
+          session$setInputs(state_tribe_select_OP_E = "MTDEQ")
+          session$flushReact()
 
-                session$setInputs(review_template = mk_file_input(tmp_xlsx))
-                session$flushReact()
+          session$setInputs(review_template = mk_file_input(tmp_xlsx))
+          session$flushReact()
 
-                # Assertions
-                expect_type(output$template_summary, "character")
-                expect_true(grepl(
-                  "Validation status: OK",
-                  output$template_summary,
-                  fixed = TRUE
-                ))
-
-                # DT output: assert it rendered (non-NULL) rather than requiring a base list
-                expect_false(is.null(output$final_template))
-              }
-            ),
-            NA
-          )
+          # Assertions
+          expect_true(nzchar(output$template_summary))
+          expect_true(grepl(
+            "Your template contains",
+            output$template_summary,
+            fixed = TRUE
+          ))
+          expect_false(is.null(output$final_template))
         }
       )
     }

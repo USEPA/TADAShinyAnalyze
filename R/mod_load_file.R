@@ -373,7 +373,7 @@ mod_load_file_server <- function(id, tadat) {
       }
 
       # save to tadat
-      tadat$df_mlid_input <- df_mlid_input
+      tadat$df_mlid_input <- EPATADA::TADA_CorrectColType(df_mlid_input)
 
       # return
       df_mlid_input
